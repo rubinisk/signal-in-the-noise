@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/analyze.py": { "maxDuration": 60 },
+    "api/speak.py": { "maxDuration": 60 }
+  }
+}
