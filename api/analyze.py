@@ -2,7 +2,7 @@
 import json, os, sys, traceback
 from http.server import BaseHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from desk.pipeline import analyze, self_test
+from desk.pipeline import analyze, self_test, answer_question
 
 class handler(BaseHTTPRequestHandler):
     def _send(self, code, payload):
@@ -24,6 +24,8 @@ class handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("content-length", 0) or 0)
             req = json.loads(self.rfile.read(n) or b"{}")
+            if req.get("mode") == "ask":
+                return self._send(200, answer_question(req.get("question", ""), req.get("context", {}), req.get("language", "en")))
             if req.get("mode") == "selftest":
                 return self._send(200, self_test(req.get("tickers", [])))
             self._send(200, analyze(req.get("tickers", []), req.get("injected", []), req.get("language", "en")))

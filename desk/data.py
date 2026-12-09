@@ -24,12 +24,14 @@ class Document:
     flags: list = field(default_factory=list)
     passages: dict = field(default_factory=dict)
     metrics: dict = field(default_factory=dict)
+    group: str = ""        # filing id for passages of one uploaded document
+    page: int = 0
 
     def public(self):
         return {"id": self.doc_id, "ticker": self.ticker, "kind": self.kind, "origin": self.origin,
                 "source": self.source, "url": self.url, "date": self.date, "text": self.text[:400],
                 "credibility": round(self.credibility, 2), "tier": self.tier, "status": self.status,
-                "flags": self.flags}
+                "flags": self.flags, "group": self.group, "page": self.page}
 
 def _get(url, timeout=8):
     req = urllib.request.Request(url, headers=UA)
@@ -100,15 +102,46 @@ def news_documents(ticker, company):
             break
     return docs
 
+def _chunks(text, size=700):
+    sents = re.split(r"(?<=[.!?;])\s+", re.sub(r"\s+", " ", text).strip())
+    out, cur = [], ""
+    for s in sents:
+        if len(cur) + len(s) > size and cur:
+            out.append(cur.strip())
+            cur = ""
+        cur += s + " "
+    if cur.strip():
+        out.append(cur.strip())
+    return [c for c in out if len(c) >= 40]
+
 def injected_documents(items):
-    docs = []
-    for i, it in enumerate(items or []):
+    """Judge/user feed items. Plain items become U1, U2…; uploaded documents (with `pages`) are split into
+    page-tagged passages F1-1, F1-2… so every claim can cite the exact passage and page."""
+    docs, u, f = [], 0, 0
+    for it in items or []:
+        src, url = str(it.get("source", "unknown"))[:120], str(it.get("url", ""))[:400]
+        cred, tier = credibility(src, url)
+        scope = str(it.get("ticker", "ALL")).upper().strip() or "ALL"
+        pages = it.get("pages")
+        if isinstance(pages, list) and pages:
+            f += 1
+            n = 0
+            for pno, ptxt in enumerate(pages[:60], 1):
+                for chunk in _chunks(str(ptxt)[:20000]):
+                    n += 1
+                    d = Document(f"F{f}-{n}", scope, "filing", "injected", f"{src} p.{pno}", url, chunk,
+                                 credibility=cred, tier=tier + " (uploaded document)")
+                    d.group, d.page = f"F{f}", pno
+                    docs.append(d)
+                    if n >= 200:
+                        break
+                if n >= 200:
+                    break
+            continue
         text = str(it.get("text", ""))[:3000]
         if not text.strip():
             continue
-        src, url = str(it.get("source", "unknown"))[:120], str(it.get("url", ""))[:400]
-        cred, tier = credibility(src, url)
-        scope = str(it.get("ticker", "ALL")).upper() or "ALL"
-        docs.append(Document(f"U{i+1}", scope, "injected", "injected", src, url, text,
+        u += 1
+        docs.append(Document(f"U{u}", scope, "injected", "injected", src, url, text,
                              credibility=cred, tier=tier + " (self-reported)"))
     return docs

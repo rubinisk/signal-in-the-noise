@@ -35,7 +35,7 @@ def bull(docs, ticker):
             out.append(claim("Bull", +1, 0.5, "Trading above its 200-day average: long-term uptrend intact.",
                              p, p.passages["trend"]))
     for d in docs:
-        if d.kind != "price" and polarity(d.text) > 0:
+        if d.kind in ("news", "injected") and polarity(d.text) > 0:
             out.append(claim("Bull", +1, min(0.6 + 0.2 * polarity(d.text), 1.2), f"Positive development: {d.text[:150]}",
                              d, d.text[:220]))
     return out
@@ -57,7 +57,7 @@ def bear(docs, ticker):
             out.append(claim("Bear", -1, 0.4, f"Fell {abs(m['maxdd']):.0f}% from its peak in the past year.",
                              p, p.passages["risk"]))
     for d in docs:
-        if d.kind != "price" and polarity(d.text) < 0 and not _macro_events(d.text):
+        if d.kind in ("news", "injected") and polarity(d.text) < 0 and not _macro_events(d.text):
             out.append(claim("Bear", -1, min(0.6 + 0.2 * abs(polarity(d.text)), 1.2),
                              f"Negative development: {d.text[:150]}", d, d.text[:220]))
     return out
@@ -124,6 +124,37 @@ def macro(docs, ticker):
                 out.append(claim("Macro", -1, 0.6, "Broad market sell-off drags most stocks.", d, q))
     return out
 
+FIN = re.compile(r"revenue|turnover|income from operations|profit|\bpat\b|ebitda|margin|guidance|order book|order inflow|"
+                 r"debt|borrowing|dividend|cash flow|\beps\b|capex|impairment|pledge|contingent liabilit|going concern|"
+                 r"qualified opinion|auditor|write-?off|\bnpa\b|gross npa|attrition|market share", re.I)
+UP = ["increase", "grew", "growth", "rose", "higher", "improv", "record", "expan", "strong", "reduced debt", "debt-free",
+      "declared dividend", "recommended dividend", "robust"]
+DOWN = ["decline", "decrease", "fell", "lower", "impairment", "write-off", "write off", "pledge", "contingent liabilit",
+        "going concern", "qualified opinion", "resign", "net loss", "loss of", "stress", "default", "delay", "weak"]
+
+def _sentences(text):
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+
+def filing(docs, ticker):
+    """Filing analyst: reads uploaded reports/filings passage by passage and extracts the financial
+    disclosures that matter, quoting the exact sentence and page."""
+    out, per_group = [], {}
+    for d in docs:
+        if d.kind != "filing":
+            continue
+        for s in _sentences(d.text):
+            if not (30 <= len(s) <= 400) or not FIN.search(s) or not re.search(r"\d", s):
+                continue
+            t = s.lower()
+            pol = sum(k in t for k in UP) - sum(k in t for k in DOWN)
+            g = d.group or d.doc_id
+            if pol == 0 or per_group.get(g, 0) >= 6:
+                continue
+            per_group[g] = per_group.get(g, 0) + 1
+            out.append(claim("Filing", 1 if pol > 0 else -1, 0.8,
+                             f"{'Positive' if pol > 0 else 'Negative'} disclosure (page {d.page}): {s[:170]}", d, s))
+    return out
+
 def skeptic(docs, claims, track=None):
     """Audits evidence quality and the model's own track record; returns a shrink factor plus notes."""
     news = [d for d in docs if d.kind != "price"]
@@ -183,7 +214,8 @@ def verify_citations(claims, docs):
     return {"claims_checked": len(checked), "passed": len(ok), "all_passed": len(ok) == len(checked)}
 
 def debate(ticker, docs, extra=None, track=None):
-    claims = bull(docs, ticker) + bear(docs, ticker) + quant(docs, ticker) + macro(docs, ticker) + (extra or [])
+    claims = (bull(docs, ticker) + bear(docs, ticker) + quant(docs, ticker) + macro(docs, ticker)
+              + filing(docs, ticker) + (extra or []))
     factor, notes = skeptic(docs, claims, track)
     verdict = judge(ticker, claims, factor)
     verdict["citation_check"] = verify_citations(claims, docs)

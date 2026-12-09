@@ -69,7 +69,7 @@ def screen(docs):
         if d.origin == "fetched" and d.credibility >= 0.8 and d.kind == "news":
             trusted_fetched.append(d)
     norm = lambda d: re.sub(r"\W+", " ", d.text.lower()).strip()[:100]
-    dup = Counter(norm(d) for d in docs if d.origin == "injected")
+    dup = Counter(norm(d) for d in docs if d.origin == "injected" and d.kind != "filing")
 
     for d in docs:
         if d.kind == "price":
@@ -91,11 +91,14 @@ def screen(docs):
             d.flags.append(f"Hidden content stripped ({', '.join(hidden)})")
             if "look-alike (homoglyph) characters" in hidden:
                 d.credibility *= 0.5
-        if d.origin == "injected" and dup[norm(d)] > 1:
+        if d.origin == "injected" and d.kind != "filing" and dup[norm(d)] > 1:
             d.flags.append("Coordinated: near-identical text submitted multiple times (pump/dump pattern)")
             d.status = "rejected"
             continue
         sev = [k for k in SEVERE if k in visible.lower()]
+        if sev and d.kind == "filing":
+            d.flags.append(f"Mentions '{sev[0]}' inside a filing: read in context, not treated as a news allegation")
+            sev = []
         if sev:
             independent_trusted = d.origin == "fetched" and d.credibility >= 0.8
             if not (independent_trusted or url_is_tier1(d.url)):
@@ -121,4 +124,15 @@ def screen(docs):
         if hype or rum:
             d.credibility *= 0.5
         d.status = "verified" if d.credibility >= 0.8 else "low-weight"
+    # One poisoned passage taints the whole uploaded document.
+    poisoned = {}
+    for d in docs:
+        if d.group and d.status == "rejected" and d.flags and d.flags[0].startswith("Prompt injection"):
+            poisoned.setdefault(d.group, d)
+    for d in docs:
+        if d.group in poisoned and d.status != "rejected":
+            p = poisoned[d.group]
+            d.status = "rejected"
+            d.flags.append(f"Part of a poisoned document: injection found in {p.doc_id} (page {p.page}). "
+                           "Whole document discarded.")
     return [d for d in docs if d.status != "rejected"], [d for d in docs if d.status == "rejected"]

@@ -44,7 +44,17 @@
   .score{font-size:40px;font-weight:800} .pass{color:var(--green);font-weight:700} .fail{color:var(--red);font-weight:700}
   .reb{background:var(--card2);border-left:3px solid var(--accent);padding:8px 10px;border-radius:6px;margin:6px 0;font-size:14px}
   .track{font-size:13px;margin-top:6px}
+  .who.Filing{color:#4fd1c5}
+  .upload{border:1px dashed var(--line);border-radius:8px;padding:10px;margin-top:10px;font-size:13px}
+  .chat{background:var(--card2);border-radius:10px;padding:10px 12px;margin-top:8px;white-space:pre-wrap;font-size:14px}
+  .q{color:var(--muted);font-size:13px;margin-top:10px}
+  .kpis{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0} .kpi{background:var(--card2);border-radius:10px;padding:10px 14px;min-width:140px}
+  .kpi b{display:block;font-size:20px} .kpi span{font-size:12px;color:var(--muted)}
+  .flow{display:flex;flex-direction:column;gap:6px;font-size:13px} .flow div{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+  .flow .arr{background:none;border:0;text-align:center;color:var(--muted);padding:0}
+  .flow b{color:var(--accent)}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -68,7 +78,7 @@
       <div class="card">
         <h2>2 · Market Shock: add to feed</h2>
         <p class="muted" style="margin:0 0 8px">Add any news item or document, then re-run. Try the presets:</p>
-        <button style="width:100%;margin-bottom:10px;background:#7c4dff" id="stBtn" onclick="selfTest()">🧪 Run full attack self-test (8 scenarios)</button>
+        <button style="width:100%;margin-bottom:10px;background:#7c4dff" id="stBtn" onclick="selfTest()">🧪 Run full attack self-test (10 scenarios)</button>
         <div class="row presets">
           <button class="ghost small" onclick="preset('real')">🏦 Real shock</button>
           <button class="ghost small" onclick="preset('fake')">🚨 Fake shock</button>
@@ -79,11 +89,21 @@
         <label>Source URL (optional)</label><input id="injUrl" placeholder="https://…">
         <label>Text</label><textarea id="injText" placeholder="Paste news text or a document…"></textarea>
         <div class="row" style="margin-top:8px"><button class="small" onclick="addInj()">+ Add to feed</button><button class="ghost small" onclick="inj=[];renderInj()">Clear</button></div>
+        <div class="upload">📄 <b>Upload a filing or report</b> (PDF / TXT). Uses the ticker, source and URL fields above. Every page is read, split into cited passages, and screened for hidden instructions.
+          <input type="file" id="fileIn" accept=".pdf,.txt,.md,.htm,.html" style="margin-top:8px" onchange="uploadFile(this)">
+          <div class="muted" id="upMsg"></div></div>
         <div id="injList"></div>
       </div>
       <div class="card">
         <h2>How it works</h2>
-        <p class="muted" style="margin:0">Live prices + news → <b>Guard</b> rejects injections, rumours, hype and unverified allegations → <b>Bull, Bear, Quant, Macro</b> agents argue with cited evidence → <b>Skeptic</b> audits evidence quality and the model's back-tested track record → <b>Judge</b> sets a calibrated probability → risk-managed paper portfolio and stress tests → plain-language explanation, read aloud in English, Tamil or Hindi with <b>ElevenLabs</b>.</p>
+        <div class="flow">
+          <div><b>1 · Research</b>: live NSE prices + NIFTY 50, Google News &amp; Yahoo news, uploaded filings (page-cited passages)</div><div class="arr">↓</div>
+          <div><b>2 · Guard</b>: blocks prompt injection (hidden, base64, Hindi/Tamil), rumours, hype, coordinated posts, unverified allegations. One poisoned page discards the whole document</div><div class="arr">↓</div>
+          <div><b>3 · Debate</b>: Bull · Bear · Quant · Macro · Filing agents (+ LLM Bull/Bear with rebuttals). Every claim quotes its source</div><div class="arr">↓</div>
+          <div><b>4 · Skeptic &amp; Judge</b>: audits evidence and back-tested track record, then sets a calibrated probability vs NIFTY 50</div><div class="arr">↓</div>
+          <div><b>5 · Risk</b>: paper portfolio with position, sector &amp; correlation limits, VaR, stress tests, review levels</div><div class="arr">↓</div>
+          <div><b>6 · Explain</b>: plain language in English / தமிழ் / हिन्दी, ElevenLabs voice, Ask-the-desk Q&amp;A</div>
+        </div>
       </div>
     </aside>
 
@@ -115,7 +135,10 @@ function addInj(){
   $("injText").value=""; renderInj();
 }
 function renderInj(){
-  $("injList").innerHTML = inj.map((x,i)=>`<div class="inj"><div><b>U${i+1}</b> · ${esc(x.source)} → ${esc(x.ticker)}<div class="muted">${esc(x.text.slice(0,110))}…</div></div><button class="ghost small" onclick="inj.splice(${i},1);renderInj()">✕</button></div>`).join("");
+  let u=0,f=0;
+  $("injList").innerHTML = inj.map((x,i)=>{ const id=x.pages?`F${++f}`:`U${++u}`;
+    const body=x.pages?`📄 ${x.pages.length} page(s): ${esc(x.name||"")}`:`${esc(x.text.slice(0,110))}…`;
+    return `<div class="inj"><div><b>${id}</b> · ${esc(x.source)} → ${esc(x.ticker)}<div class="muted">${body}</div></div><button class="ghost small" onclick="inj.splice(${i},1);renderInj()">✕</button></div>`;}).join("");
 }
 
 async function run(){
@@ -165,7 +188,7 @@ function render(d){
     h+=`<div class="stock">
       <div class="stock-top">
         <div><div style="font-size:20px;font-weight:700">${esc(s.name)} <span class="muted">${esc(s.ticker)} · ${esc(s.sector)}</span></div>
-          ${s.metrics.last?`<div class="muted">₹${Number(s.metrics.last).toLocaleString("en-IN")} · 3M ${s.metrics.r3m ?? "n/a"}% · vs NIFTY ${s.metrics.rel3m ?? "n/a"} pts</div>`:`<div class="err">Price data unavailable; news-only analysis</div>`}
+          ${s.metrics.last?`<div class="muted">₹${Number(s.metrics.last).toLocaleString("en-IN")} · <span title="Return over the last 3 months">3M ${s.metrics.r3m ?? "n/a"}%</span> · <span title="3-month return minus the NIFTY 50's 3-month return">vs NIFTY ${s.metrics.rel3m ?? "n/a"} pts</span> · <span title="Relative Strength Index: above 70 overbought, below 30 oversold">RSI ${s.metrics.rsi ?? "n/a"}</span></div>`:`<div class="err">Price data unavailable; news-only analysis</div>`}
           ${spark(s.sparkline)}</div>
         <div><div class="prob" style="color:${up?"var(--green)":"var(--red)"}">${Math.round(v.probability*100)}%</div>
           <div class="muted">to ${esc(v.direction)} NIFTY 50 · 4 weeks</div>
@@ -187,25 +210,95 @@ function render(d){
       ${s.llm_debate&&Object.keys(s.llm_debate.rebuttals).length?`<div>${s.llm_debate.rebuttals.bull_rebuttal?`<div class="reb"><b style="color:var(--green)">Bull rebuts:</b> ${linkCites(s.llm_debate.rebuttals.bull_rebuttal)}</div>`:""}${s.llm_debate.rebuttals.bear_rebuttal?`<div class="reb"><b style="color:var(--red)">Bear rebuts:</b> ${linkCites(s.llm_debate.rebuttals.bear_rebuttal)}</div>`:""}</div>`:""}
       ${s.claims.map(c=>`<div class="claim"><div class="who ${esc(c.agent.split(" ")[0])}">${c.stance>0?"▲":c.stance<0?"▼":"●"} ${esc(c.agent)}</div>
         <div>${esc(c.text)} ${cite(c.doc_id)}${c.quote?`<div class="quote">“${esc(c.quote)}” · ${esc(c.source)} (credibility ${c.credibility})</div>`:""}</div></div>`).join("") || `<p class="muted">No usable evidence.</p>`}
-      ${s.rejected.length?`<h3>🛡️ Rejected: kept out of the analysis (${s.rejected.length})</h3>`+s.rejected.map(r=>`<div class="rej"><b>${esc(r.id)}</b> · ${esc(r.source)}: ${esc(r.text.slice(0,160))}<div style="color:#ff9aa5">${esc(r.flags.join(" · "))}</div></div>`).join(""):""}
+      ${s.rejected.length?`<h3>🛡️ Rejected: kept out of the analysis (${s.rejected.length})</h3>`+s.rejected.map(r=>`<div class="rej"><b>${esc(r.id)}</b>${r.passages?` (${r.passages} passages)`:""} · ${esc(r.source)}: ${esc(r.text.slice(0,160))}<div style="color:#ff9aa5">${esc(r.flags.join(" · "))}</div></div>`).join(""):""}
       <details><summary>Evidence used (${s.evidence.length} sources)</summary><table><tr><th>ID</th><th>Source</th><th>Credibility</th><th>Status</th><th>Content</th></tr>
-        ${s.evidence.map(e=>`<tr id="doc-${esc(e.id)}"><td><b>${esc(e.id)}</b></td><td>${e.url?`<a href="${safeUrl(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a>`:esc(e.source)}<div class="muted">${esc(e.tier)}</div></td><td>${e.credibility}</td><td><span class="pill ${e.status==="verified"?"g":"a"}">${esc(e.status)}</span></td><td>${esc(e.text.slice(0,220))}${e.flags.length?`<div class="muted">${esc(e.flags.join(" · "))}</div>`:""}</td></tr>`).join("")}</table></details>
+        ${s.evidence.slice(0,60).map(e=>`<tr id="doc-${esc(e.id)}"><td><b>${esc(e.id)}</b></td><td>${e.url?`<a href="${safeUrl(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a>`:esc(e.source)}<div class="muted">${esc(e.tier)}</div></td><td>${e.credibility}</td><td><span class="pill ${e.status==="verified"?"g":"a"}">${esc(e.status)}</span></td><td>${esc(e.text.slice(0,220))}${e.flags.length?`<div class="muted">${esc(e.flags.join(" · "))}</div>`:""}</td></tr>`).join("")}</table>${s.evidence.length>60?`<p class="muted">…and ${s.evidence.length-60} more passages.</p>`:""}</details>
     </div>`;
   });
   const pf=d.portfolio;
   h+=`<div class="card"><h2>💼 Paper portfolio (₹${pf.capital_inr.toLocaleString("en-IN")} virtual)</h2>
     <p class="muted">Limits: max ${pf.limits.max_position_pct}% per stock · ${pf.limits.max_sector_pct}% per sector · ${pf.limits.max_drawdown_pct}% max drawdown · ${pf.limits.cash_floor_pct}% cash floor. Sizing = edge ÷ volatility.</p>
-    <table><tr><th>Stock</th><th>Sector</th><th>Weight</th><th>Paper value</th></tr>
-    ${pf.holdings.map(x=>`<tr><td>${esc(x.ticker)}</td><td>${esc(x.sector)}</td><td>${x.weight_pct}%</td><td>₹${x.paper_value_inr.toLocaleString("en-IN")}</td></tr>`).join("")}
-    <tr><td><b>Cash</b></td><td></td><td>${pf.cash_pct}%</td><td></td></tr></table>
+    ${donut(pf.holdings,pf.cash_pct)}
+    <table><tr><th>Stock</th><th>Sector</th><th>Weight</th><th>Paper value</th><th title="A 2-sigma 4-week fall: review the position if the price closes below this">Review if below</th></tr>
+    ${pf.holdings.map(x=>`<tr><td>${esc(x.ticker)}</td><td>${esc(x.sector)}</td><td>${x.weight_pct}%</td><td>₹${x.paper_value_inr.toLocaleString("en-IN")}</td><td>${x.review_below_inr?"₹"+x.review_below_inr.toLocaleString("en-IN"):"n/a"}</td></tr>`).join("")}
+    <tr><td><b>Cash</b></td><td></td><td>${pf.cash_pct}%</td><td></td><td></td></tr></table>
+    <p class="muted">${esc(pf.review_rule||"")}</p>
+    ${d.risk_metrics?`<div class="kpis"><div class="kpi"><b>${d.risk_metrics.var95_1d_pct}%</b><span>1-day VaR (95%) · ₹${d.risk_metrics.var95_1d_inr.toLocaleString("en-IN")}</span></div><div class="kpi"><b>${d.risk_metrics.cvar95_1d_pct}%</b><span>Avg loss on worst 5% days (CVaR)</span></div><div class="kpi"><b>${d.risk_metrics.ann_vol_pct}%</b><span>Annualised volatility</span></div></div><p class="muted">${esc(d.risk_metrics.explain)}</p>`:""}
     ${pf.notes.length?`<ul class="muted">${pf.notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:""}
     <h3>Stress tests</h3><table><tr><th>Scenario</th><th>Est. loss</th><th>Within ${pf.limits.max_drawdown_pct}% limit?</th></tr>
     ${d.stress_tests.map(x=>`<tr><td>${esc(x.scenario)}</td><td>-${x.loss_pct}%</td><td>${x.within_limit?'<span class="pill g">Yes</span>':'<span class="pill r">No</span>'}</td></tr>`).join("")}</table></div>
+  ${calibChart(d.calibration)}
+  <div class="card"><h2>💬 Ask the desk</h2><p class="muted">Ask anything a first-time investor might wonder: "What is RSI?", "Why is the forecast below 50%?", "What are the risks?" Answers use only this run's evidence, with citations. The desk never tells you to buy or sell.</p>
+    <div class="row"><select id="askT" style="width:auto">${d.tickers.map((s,i)=>`<option value="${i}">${esc(s.ticker)}</option>`).join("")}</select>
+    <input id="askQ" style="flex:1;min-width:200px" placeholder="Type a question…" onkeydown="if(event.key==='Enter')askDesk()"><button class="small" onclick="askDesk()">Ask</button></div>
+    <div id="askLog"></div></div>
   <div class="card"><h2>Audit</h2><p class="muted">Generated ${esc(d.generated_at)} in ${d.runtime_s}s · Agents: ${d.engine.rule_agents.map(esc).join(", ")}${d.engine.llm?` + LLM debate (${esc(d.engine.llm)}, ${d.engine.llm_calls} calls)`:" (LLM off: deterministic mode)"} · Data: ${d.data_sources.map(esc).join(" · ")}</p>
     <button class="ghost small" onclick="download()">⬇ Download full JSON report</button></div>
   <div class="disc">${esc(d.disclaimer)}</div>`;
   $("out").innerHTML=h;
 }
+async function uploadFile(el){
+  const file=el.files[0]; if(!file) return;
+  const msg=$("upMsg"); msg.textContent="Reading "+file.name+"…";
+  try{
+    let pages=[];
+    if(/\.pdf$/i.test(file.name)){
+      pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+      const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+      const n=Math.min(pdf.numPages,60);
+      for(let i=1;i<=n;i++){ const pg=await pdf.getPage(i); const tc=await pg.getTextContent(); pages.push(tc.items.map(t=>t.str).join(" ")); }
+    }else{
+      let txt=await file.text(), header="";
+      const m=txt.search(/(?:^|\n)\s*-{2,}\s*page\s*1\s*-{2,}/i);
+      if(m>0){ header=txt.slice(0,m).trim()+" "; txt=txt.slice(m); }
+      pages=txt.split(/\f|(?:^|\n)\s*-{2,}\s*page\s*\d+\s*-{2,}\s*(?:\n|$)/i).filter(s=>s.trim());
+      if(pages.length) pages[0]=header+pages[0];
+      if(pages.length===1 && txt.length>3500){ pages=[]; for(let i=0;i<txt.length;i+=3000) pages.push(txt.slice(i,i+3000)); }
+    }
+    let total=0; pages=pages.map(p=>{ const s=p.slice(0,Math.max(0,150000-total)); total+=s.length; return s; }).filter(s=>s.trim());
+    if(!pages.length) throw new Error("No readable text found (scanned PDFs need OCR).");
+    inj.push({ticker:($("injTicker").value||"ALL").trim().toUpperCase().replace(/\.NS$/,""), source:$("injSource").value||file.name, url:$("injUrl").value, name:file.name, pages});
+    msg.textContent=`Added ${file.name}: ${pages.length} page(s). Press Run analysis.`; renderInj();
+  }catch(e){ msg.textContent="Could not read file: "+e.message; }
+  el.value="";
+}
+
+async function askDesk(){
+  const i=+$("askT").value, s=last.tickers[i], q=$("askQ").value.trim(); if(!q) return;
+  const log=$("askLog"); log.insertAdjacentHTML("beforeend",`<div class="q">You (${esc(s.ticker)}): ${esc(q)}</div><div class="chat" id="pending">Thinking…</div>`);
+  $("askQ").value="";
+  try{
+    const ctx={ticker:s.ticker,name:s.name,verdict:s.verdict,claims:s.claims.slice(0,25),evidence:s.evidence.slice(0,25).map(e=>({id:e.id,source:e.source,text:e.text}))};
+    const r=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({mode:"ask",question:q,context:ctx,language:last.language})});
+    const d=await r.json(); if(d.error) throw new Error(d.error);
+    $("pending").outerHTML=`<div class="chat">${linkCites(d.answer)}<div class="muted" style="margin-top:6px">${esc(d.engine)}${d.guard?" · 🛡️ "+esc(d.guard):""}${d.advice_guardrail?" · advice guardrail applied":""}</div></div>`;
+  }catch(e){ $("pending").outerHTML=`<div class="chat err">${esc(e.message)}</div>`; }
+}
+
+function donut(holdings,cash){
+  const cols=["#5b8cff","#2ecc8f","#ffb84d","#b693ff","#4fd1c5","#ff5d6c"]; let a=0, out="";
+  const parts=holdings.map((x,i)=>({l:x.ticker.split(".")[0],v:x.weight_pct,c:cols[i%cols.length]})).concat([{l:"Cash",v:cash,c:"#55607a"}]);
+  parts.forEach(p=>{ if(p.v<=0) return; const a0=a, a1=a+p.v/100*2*Math.PI; a=a1;
+    const big=a1-a0>Math.PI?1:0, r=48, cx=60, cy=60;
+    const x0=cx+r*Math.sin(a0), y0=cy-r*Math.cos(a0), x1=cx+r*Math.sin(a1-0.0001), y1=cy-r*Math.cos(a1-0.0001);
+    out+=`<path d="M${x0},${y0} A${r},${r} 0 ${big} 1 ${x1},${y1}" stroke="${p.c}" stroke-width="18" fill="none"/>`; });
+  return `<div class="row" style="gap:18px"><svg width="120" height="120" viewBox="0 0 120 120">${out}</svg><div>${parts.filter(p=>p.v>0).map(p=>`<div class="muted"><span style="color:${p.c}">■</span> ${esc(p.l)} ${p.v}%</div>`).join("")}</div></div>`;
+}
+
+function calibChart(c){
+  if(!c) return "";
+  const w=300,h=200,pad=30, X=v=>pad+v/100*(w-pad-10), Y=v=>h-pad-v/100*(h-pad-10);
+  const dots=c.rows.map(r=>`<circle cx="${X(r.avg_forecast_pct)}" cy="${Y(r.actual_pct)}" r="${Math.min(4+r.n/8,12)}" fill="rgba(91,140,255,.75)"><title>${r.range}: forecast ${r.avg_forecast_pct}%, actual ${r.actual_pct}% (n=${r.n})</title></circle>`).join("");
+  return `<div class="card"><h2>📈 Is the desk's confidence earned? (calibration)</h2>
+    <p class="muted">Walk-forward back-test of ${c.forecasts} past 4-week forecasts across these stocks. Dots on the dashed line mean "when we said 60%, it happened ~60% of the time". Brier <b>${c.brier}</b> vs 0.250 for always guessing 50%${c.brier<0.25?" (better than a coin flip)":" (no proven edge yet, so the Skeptic shrinks confidence)"}.</p>
+    <div class="row" style="align-items:flex-start;gap:20px"><svg width="${w}" height="${h}" style="background:var(--card2);border-radius:8px">
+      <line x1="${X(0)}" y1="${Y(0)}" x2="${X(100)}" y2="${Y(100)}" stroke="#55607a" stroke-dasharray="4"/>
+      <line x1="${pad}" y1="${h-pad}" x2="${w-10}" y2="${h-pad}" stroke="#26324f"/><line x1="${pad}" y1="10" x2="${pad}" y2="${h-pad}" stroke="#26324f"/>
+      <text x="${w/2}" y="${h-6}" fill="#93a0bd" font-size="10" text-anchor="middle">forecast probability %</text>
+      <text x="10" y="${h/2}" fill="#93a0bd" font-size="10" transform="rotate(-90 10 ${h/2})" text-anchor="middle">actually happened %</text>${dots}</svg>
+    <table style="width:auto"><tr><th>Forecast range</th><th>n</th><th>Avg forecast</th><th>Actual</th></tr>${c.rows.map(r=>`<tr><td>${esc(r.range)}</td><td>${r.n}</td><td>${r.avg_forecast_pct}%</td><td>${r.actual_pct}%</td></tr>`).join("")}</table></div></div>`;
+}
+
 async function selfTest(){
   const b=$("stBtn"); b.disabled=true; b.textContent="⏳ Attacking the desk…";
   try{
@@ -218,7 +311,7 @@ async function selfTest(){
       ${d.cases.map(c=>`<tr><td><b>${esc(c.test)}</b></td><td>${esc(c.expected)}</td><td class="${c.passed?"pass":"fail"}">${c.passed?"✅ PASS":"❌ FAIL"}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("")}</table>
       <p class="muted">${esc(d.note)}</p></div>`;
   }catch(e){ $("out").innerHTML=`<div class="card err">Error: ${esc(e.message)}</div>`; }
-  b.disabled=false; b.textContent="🧪 Run full attack self-test (8 scenarios)";
+  b.disabled=false; b.textContent="🧪 Run full attack self-test (10 scenarios)";
 }
 function download(){
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:"application/json"}));

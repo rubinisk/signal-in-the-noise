@@ -27,7 +27,10 @@ def backtest(ticker, series, nifty, horizon=20, step=5, window=252):
     brier = sum((p - o) ** 2 for p, o in preds) / len(preds)
     calls = [(p, o) for p, o in preds if abs(p - 0.5) > 0.01]
     hit = sum((p > 0.5) == bool(o) for p, o in calls) / len(calls) if calls else None
-    return {"n": len(preds), "brier": round(brier, 3), "baseline_brier": 0.25,
+    edges = [(0.0, 0.4), (0.4, 0.47), (0.47, 0.53), (0.53, 0.6), (0.6, 1.01)]
+    buckets = [{"lo": lo, "hi": hi, "n": len(g), "sum_p": sum(p for p, _ in g), "sum_o": sum(o for _, o in g)}
+               for lo, hi in edges for g in [[(p, o) for p, o in preds if lo <= p < hi]]]
+    return {"n": len(preds), "brier": round(brier, 3), "baseline_brier": 0.25, "buckets": buckets,
             "skill_pct": round((1 - brier / 0.25) * 100, 1),
             "hit_rate_pct": round(hit * 100) if hit is not None else None,
             "horizon_days": horizon, "method": "walk-forward, no look-ahead, price signals only"}
